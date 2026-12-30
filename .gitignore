@@ -5,3 +5,6 @@
 /.lake/*
 *.log
 /data/*
+
+# Etna workload: marauders records the active patch here while Etna runs a mutation.
+.marauders/
