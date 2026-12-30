@@ -62,8 +62,6 @@ lean_exe «lnsym» where
   -- Remove this line if you do not need such functionality.
   -- supportInterpreter := true
 
--- ELFSage (used only by `Tests/ELFParser/*`) has no upstream revision that builds on
--- modern Lean (draperlaboratory/ELFSage `main` is on nightly-2024-10-07); use a port
--- to the same toolchain as LNSym until that lands upstream.
-require ELFSage from git "https://github.com/shigoel/ELFSage.git" @ "lean-v4.35.0"
-require «doc-gen4» from git "https://github.com/leanprover/doc-gen4" @ "v4.35.0"
+-- Etna workload: the two dependencies are dropped. ELFSage is used only by
+-- `Tests/ELFParser/*` and has no Lean v4.36.0 port; doc-gen4 builds the documentation. The
+-- workload builds only the `Arm` library, which needs neither.
