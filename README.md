@@ -1,61 +1,77 @@
-# LNSym: Native Code Symbolic Simulator in Lean
-[![CI](https://github.com/leanprover/LNSym/actions/workflows/ci.yml/badge.svg)](https://github.com/leanprover/LNSym/actions/workflows/ci.yml)
+# lnsym-lean: an Etna workload for LNSym
 
-LNSym is a symbolic simulator for Armv8 machine-code programs.
+An [Etna](https://github.com/alpaylan/etna-cli) workload built from
+[LNSym](https://github.com/leanprover/LNSym), a Lean 4 model of the Arm v8 instruction set. Each
+variant puts back one historical LNSym bug by applying a patch to a pinned base commit, and is
+paired with a property that detects it. All strategies are Basalt's: random testing and three
+kinds of coverage-guided fuzzing.
 
-Please see the [LICENSE](./LICENSE) file for LNSym's licensing and
-[CONTRIBUTING.md](./CONTRIBUTING.md) for external contribution
-guidelines.
+LNSym's own README is kept as [README-lnsym.md](./README-lnsym.md). LNSym is licensed under
+Apache 2.0 ([LICENSE](./LICENSE)).
 
-## Prerequisites
+## What is tested
 
-Install Lean4 and your preferred editor's plug-in on your machine by
-following [these
-instructions](https://leanprover-community.github.io/get_started.html).
+The function under test is `mayModifiedRegs : BitVec 32 → Except Format (List RegType)`
+(`Arm/Decode.lean`): the registers an instruction word may write.
 
-## Build Instructions
+| Variant | Fix commit | Bug | Property |
+|---|---|---|---|
+| `ldst_may_modified_regs_c0d5bee_1` | [`c0d5bee`](https://github.com/leanprover/LNSym/commit/c0d5bee5cf94184e659b9e5d87ec67a2b4e5fc08) | loads and stores swapped in `LDST.mayModifiedRegs` | `MmrSingleLoad` |
+| `smov_umov_w_form_footprint_49f8a1d_1` | [`49f8a1d`](https://github.com/leanprover/LNSym/commit/49f8a1d9e46f8dcfc345f4bc15d35b0ba845ff5c) | SMOV/UMOV W forms reported as SFP writes | `MmrUmovSmov` |
 
-Run `make` at the top-level of LNSym to fetch the Lean4 dependencies,
-build this library (including the proofs), and run conformance
-testing. Note that if you are not on an Aarch64 machine, conformance
-testing will be skipped.
+[BUGS.md](./BUGS.md) and [TASKS.md](./TASKS.md), generated from [etna.toml](./etna.toml), give the
+details and the witnesses.
 
-The default `make` command corresponds to the following invocation:
+Strategies (Basalt's
+[`fuzz-run/README.md`](https://github.com/hgoldstein95/basalt/blob/main/fuzz-run/README.md)):
 
-```make all VERBOSE=--verbose NUM_TESTS=20```
+| Strategy | Basalt backend and flags |
+|---|---|
+| `basaltRandom` | `--backend=io-cov`: random testing, with coverage counted as the fuzzing backend counts it |
+| `basaltFuzz` | `--backend=fuzz`: coverage-guided fuzzing with libFuzzer |
+| `basaltFuzzCmp` | `--backend=fuzz --cmp`: fuzzing that plants values from the code's comparisons |
+| `basaltHybridCmp` | `--backend=fuzz --hybrid --cmp`: random and fuzzing rounds in turn, with `--cmp` |
 
-### Other Makefile targets
+## Running with Etna
 
-`clean`: remove build outputs.
+```sh
+etna experiment new my-experiment
+cd my-experiment
+etna workload add https://github.com/melmmel/etna-lean-lnsym.git --ref etna
+etna experiment run --tests lnsym-lean
+etna experiment compare
+```
 
-`clean_all`: `clean` plus remove Lean dependencies and
-    all benchmarking and profiling data.
+`etna workload add` writes `tests/lnsym-lean.json`: the unmutated program and each variant, with
+every property × strategy, at 10 trials each. Edit that file to change the trials or the tasks.
 
-`specs`: [run under `all`] builds only the specifications of
-native-code programs of interest.
+Requirements: [elan](https://github.com/leanprover/elan) (the Lean toolchain, v4.36.0, is
+installed from `lean-toolchain`), git, and a C compiler. Tested on Linux (x86_64).
 
-`proofs`: [run under `all`] builds only the proofs.
+## Layout
 
-`tests`: [run under `all`] builds concrete tests.
+| Path | What it holds |
+|---|---|
+| `Arm/`, `Specs/`, … | LNSym, at `base_commit` |
+| `patches/` | one patch per variant; applied forward, it puts the bug back |
+| `basalt/` | a Lake package of its own, which requires LNSym (`..`), Basalt and etna-lean-lib |
+| `basalt/BasaltLnsym/{InputTypes,InputConstraints,Gens,Props}.lean` | the input type, domain, generator and properties |
+| `basalt/BasaltLnsym/FuzzMain.lean` | `basalt_fuzz`: the properties, run by Basalt's backends |
+| `basalt/BasaltLnsym/Main.lean` | `etna_basalt`: the runner Etna calls |
+| `etna.toml`, `steps.json`, `marauder.toml` | the workload's description, build and run steps, and marauders' Lean settings |
 
-`cosim`: [run under `all`] perform conformance testing.
+Etna runs `etna_basalt LNSym active <property> <strategy> --seed N`. For each property, the runner
+starts `basalt_fuzz` with the strategy's backend and flags, reads its exit code and output, and
+prints one JSON line.
 
-`awslc_elf`: perform ELF loading tests for AWS-LC.
+## Changes to LNSym itself
 
-`benchmarks`: run benchmarks for the symbolic simulator.
+On top of `base_commit` `49f8a1d`:
 
-`profiler`: run a single round of each benchmark, with the profiler enabled
-
-### Makefile variables that can be passed in at the command line
-
-`VERBOSE`: Verbose mode; prints disassembly of the instructions being
- tested. Default: on.
-
-`NUM_TESTS`: Number of random tests/instruction class. Default: 20.
-
-## Directory Overview
-
-- `Arm`: Formalization of the Armv8 Aarch64 ISA
-- `Specs`: Specifications of algorithms of interest
-- `Proofs`: Proofs of Arm native-code programs
-- `Tests`: Concrete tests of Arm native-code programs
+- Lean v4.36.0 (`lean-toolchain`), for Basalt; `Arm` builds without source changes.
+- The ELFSage and doc-gen4 requirements are dropped (`lakefile.lean`): ELFSage is used only by
+  `Tests/ELFParser/*` and has no v4.36.0 port, and doc-gen4 builds the documentation. The
+  workload builds only `Arm`, which needs neither.
+- `lakefile.lean` instruments `Arm` and `Specs` for coverage in a fuzz build only; an ordinary
+  build is unchanged.
+- `.gitignore` ignores `.marauders/`, where marauders records the active patch.

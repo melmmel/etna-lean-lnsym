@@ -1,9 +1,7 @@
 # lnsym-lean — Injected Bugs
 
 ETNA workload for LNSym (leanprover/LNSym), a Lean 4 model of the Arm v8 instruction set. Each
-variant puts back one historical bug by applying a patch to a pinned base commit. The properties,
-generator and domain were written by BasaltBench's agents (github.com/melmmel/BasaltBench-pipeline,
-benchmark `lnsym`) from a specification of `mayModifiedRegs`; all strategies are Basalt's.
+variant puts back one historical bug by applying a patch to a pinned base commit.
 
 Total mutations: 2
 

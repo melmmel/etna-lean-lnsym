@@ -1,6 +1,5 @@
 /-
-The Basalt side of the LNSym workload: the generator, the domain and the properties written
-by BasaltBench's agents (github.com/melmmel/BasaltBench-pipeline, benchmark `lnsym`), and the
+The Basalt side of the LNSym workload: the generator, the domain and the properties, and the
 runner for the Basalt strategies. A package of its own so that the workload's root package
 needs no Basalt or Mathlib.
 -/
