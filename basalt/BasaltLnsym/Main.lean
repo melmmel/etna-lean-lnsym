@@ -30,7 +30,7 @@ crash or libFuzzer's time or memory limit, is `Aborted`.
 
 `size` is `null`: the generator takes no size. `gen_errors` is always 0. `discards` is `null` when
 the output does not give it (a fuzzing campaign that passed). The counterexample is the input's
-`repr`.
+`repr`: the first line of Basalt's `counterexample` field (`FuzzMain.lean`).
 -/
 
 namespace BasaltLnsym
@@ -106,8 +106,8 @@ def readResult (code : UInt32) (out : String) : Result :=
   | 0, _, _ => let (t, d) := passCounts out; ⟨"Passed", t, d, none⟩
   | 77, true, some c =>
     if c.startsWith "none" then ⟨"GaveUp", tests, discards, none⟩
-    -- the property's message is `<repr of the input>: <reason>`
-    else ⟨"FoundBug", tests, discards, some ((c.splitOn ": ").head!)⟩
+    -- the property's message is the input's `repr`, then its reason on the next line
+    else ⟨"FoundBug", tests, discards, some c⟩
   | _, _, _ => ⟨"Aborted", tests, discards, none⟩
 
 def runMain (args : List String) : IO UInt32 := do
