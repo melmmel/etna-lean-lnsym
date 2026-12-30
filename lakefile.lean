@@ -17,13 +17,29 @@ package «lnsym» where
   -- Per-block silencers remain in CSE.lean/Sym.lean for their `#guard_msgs` captures.
   leanOptions := #[⟨`linter.unusedSimpArgs, false⟩]
 
+/-- Etna workload: whether this is a fuzz build, asked for by the package that requires this one
+(`basalt/lakefile.lean`, which Basalt's `fuzz-run/build.sh` builds with `-Kfuzz`). -/
+def fuzz : Bool := (get_config? fuzz).isSome
+
+/-- Etna workload: under a fuzz build, `Arm` and `Specs` (which `Arm` imports) are the code under
+test, so they are compiled with SanitizerCoverage for libFuzzer's feedback, and with Basalt's
+`nat_hook.h` (`BASALT_NAT_HOOK`, set by `fuzz-run/build.sh`) so that their `Nat` comparisons reach
+`--cmp`. Off otherwise: an ordinary build is unchanged. -/
+def fuzzLeancArgs : Array String :=
+  if fuzz then
+    #["-O1", "-fsanitize=fuzzer-no-link"] ++
+      match run_io (IO.getEnv "BASALT_NAT_HOOK") with
+      | some h => #["-include", h]
+      | none => #[]
+  else #[]
+
 lean_lib «Arm» where
-  -- add library configuration options here
+  moreLeancArgs := fuzzLeancArgs
 
 lean_lib «Correctness» where
 
 lean_lib «Specs» where
-  -- add library configuration options here
+  moreLeancArgs := fuzzLeancArgs
 
 lean_lib «Tests» where
   -- add library configuration options here
