@@ -17,10 +17,16 @@ Strategies (Basalt's `fuzz-run/README.md`):
   `--cmp`.
 
 `--seed N` becomes `-seed=N`, except `0`, which libFuzzer and Basalt read as "pick a random seed":
-it becomes `-seed=2147483648`, outside the seeds Etna gives (below 2^31). `--attempts N` (default
-200000) becomes `-runs=N`. The result is read from the executable's exit code and output: `0` is a
-pass; `77` with Basalt's failure report is a failure (or, with "gave up", too many discards); any
-other end, such as a crash or libFuzzer's time or memory limit, is `Aborted`.
+it becomes `-seed=2147483648`, outside the seeds Etna gives (below 2^31).
+
+There is no test budget by default: as in most Etna workloads, a trial runs until it finds the bug
+or the experiment's `timeout` stops it. Basalt's random backend runs 100000 tests when given no
+`-runs`, so `-runs=2147483647` (libFuzzer's largest) is passed, which no trial reaches in practice.
+`--attempts N`, for runs by hand, passes `-runs=N` instead.
+
+The result is read from the executable's exit code and output: `0` is a pass; `77` with Basalt's
+failure report is a failure (or, with "gave up", too many discards); any other end, such as a
+crash or libFuzzer's time or memory limit, is `Aborted`.
 
 `size` is `null`: the generator takes no size. `gen_errors` is always 0. `discards` is `null` when
 the output does not give it (a fuzzing campaign that passed). The counterexample is the input's
@@ -28,6 +34,9 @@ the output does not give it (a fuzzing campaign that passed). The counterexample
 -/
 
 namespace BasaltLnsym
+
+/-- libFuzzer's largest `-runs` (a C `int`): no trial reaches it before a timeout. -/
+def noBudget : Nat := 2147483647
 
 def properties : List String := ["MmrSingleLoad", "MmrUmovSmov"]
 
@@ -111,7 +120,9 @@ def runMain (args : List String) : IO UInt32 := do
     let sel := if p == "all" then properties else properties.filter (· == p)
     if sel.isEmpty then IO.eprintln s!"unknown property {p}"; return 2
     let seed := Etna.flag rest "--seed" 0
-    let attempts := Etna.flag rest "--attempts" 200000
+    -- `--attempts`, if given; otherwise no budget (`noBudget`, reported as `null`)
+    let attempts? := if rest.contains "--attempts" then some (Etna.flag rest "--attempts" 0)
+      else none
     let exe ← fuzzExe
     unless ← exe.pathExists do
       IO.eprintln s!"{exe} is missing: build it with Basalt's fuzz-run/build.sh"; return 2
@@ -119,7 +130,7 @@ def runMain (args : List String) : IO UInt32 := do
       -- libFuzzer writes a failing input to a file: it goes to a folder of its own, removed after
       let dir ← IO.FS.createTempDir
       let argv := #[backend, name] ++ flags.toArray ++
-        #[s!"-seed={if seed == 0 then 2147483648 else seed}", s!"-runs={attempts}",
+        #[s!"-seed={if seed == 0 then 2147483648 else seed}", s!"-runs={attempts?.getD noBudget}",
           s!"-artifact_prefix={dir}/"]
       let t0 ← IO.monoNanosNow
       let o ← IO.Process.output { cmd := exe.toString, args := argv }
@@ -135,7 +146,7 @@ def runMain (args : List String) : IO UInt32 := do
       IO.println <| "{" ++ ", ".intercalate [
         s!"\"variant\": {Etna.jsonStr v}", s!"\"property\": {Etna.jsonStr name}",
         s!"\"strategy\": {Etna.jsonStr s}", s!"\"seed\": {seed}", "\"size\": null",
-        s!"\"attempts\": {attempts}", s!"\"tests\": {optNat r.tests}",
+        s!"\"attempts\": {optNat attempts?}", s!"\"tests\": {optNat r.tests}",
         s!"\"discards\": {optNat r.discards}", "\"gen_errors\": 0",
         s!"\"status\": {Etna.jsonStr r.status}", s!"\"foundbug\": {r.status == "FoundBug"}",
         s!"\"time_s\": {secs}", s!"\"counterexample\": {cex}"] ++ "}"
